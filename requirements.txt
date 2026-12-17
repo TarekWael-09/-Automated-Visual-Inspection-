@@ -1,0 +1,14 @@
+# Tested/import-compatible versions in the authoring environment; install torch/torchvision
+# using the official selector for the target OS and accelerator, then install this file.
+numpy==2.2.6
+pandas==2.2.3
+scikit-learn==1.6.1
+scipy==1.15.3
+Pillow==11.2.1
+PyYAML==6.0.2
+psutil==7.0.0
+matplotlib==3.10.1
+
+# PyTorch pair used for the implementation environment:
+torch==2.10.0
+torchvision==0.25.0

@@ -1,0 +1,36 @@
+project:
+  title: "PaDiM vs PatchCore on MVTec AD Pill and Capsule"
+  categories: [pill, capsule]
+  dataset_release: "Original MVTec AD release associated with the 2019 benchmark paper"
+  dataset_license: "CC BY-NC-SA 4.0; non-commercial; attribution and ShareAlike required"
+
+preprocessing:
+  image_size: 224
+  color_space: RGB
+  normalization: ImageNet
+  interpolation: bilinear_images_nearest_masks
+  batch_size_default: 4
+  workers_default: 0
+
+validation:
+  normal_train_holdout_fraction: 0.20
+  image_threshold_quantile: 0.99
+  pixel_threshold_quantile: 0.995
+  test_labels_for_tuning: false
+
+models:
+  backbone: "torchvision ResNet18 ImageNet1K_V1"
+  padim_feature_dimension: 100
+  patchcore_projection_dimension: 128
+  patchcore_candidate_cap: 5000
+  patchcore_coreset_size: 1024
+  global_gaussian_baseline: true
+
+experiments:
+  seeds: [42, 52, 62]
+  brightness_factors: [0.8, 1.2]
+  contrast_factors: [0.8, 1.2]
+  gaussian_noise_sigma_0_255: [5, 10, 20]
+  bootstrap_image_ci_replicates: 500
+  bootstrap_pixel_cluster_ci_replicates: 200
+  paired_bootstrap_replicates: 1000
