@@ -1,0 +1,249 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+
+\usepackage[utf8]{inputenc}
+
+\usepackage{amsmath,amssymb}
+
+\usepackage{graphicx}
+
+\usepackage{booktabs}
+
+\usepackage{cite}
+
+\usepackage{url}
+
+\usepackage{balance}
+
+\usepackage{multirow}
+
+\usepackage{array}
+
+\title{A Comparative Benchmark of PaDiM and PatchCore for Pharmaceutical Visual Anomaly Detection on MVTec AD}
+
+\author{
+
+\IEEEauthorblockN{Ahmed Dahy, Tarek Wael\\ Mohamed Mahmoud, Hager Mohsen}
+
+\IEEEauthorblockA{Faculty of Artificial Intelligence\\ Kafrelsheikh University, Egypt}
+
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+
+Automated visual inspection can support pharmaceutical quality control when defect appearances are diverse and annotated abnormal samples are scarce. This study is designed to compare two unsupervised patch-feature anomaly-detection methods, PaDiM and PatchCore, for detecting and localizing previously unseen defects in the pill and capsule categories of the MVTec Anomaly Detection (MVTec AD) benchmark. Both methods use a common ImageNet-pretrained ResNet-18 feature extractor and fixed 224 $\times$ 224 preprocessing. A global-feature Gaussian model provides an additional image-level baseline. Normal training images are divided into model-fitting and normal-only validation subsets; the official test labels are reserved for final evaluation. The protocol measures image-level AUROC, pixel-level AUROC, AUPRO, threshold-based precision, recall and F1, inference time, memory use, and robustness to predefined brightness, contrast and Gaussian-noise changes. Three fixed random seeds and image-level bootstrap confidence intervals are planned. No experimental results are reported in this draft because the local dataset audit and model runs have not yet been performed. The study is a benchmark comparison and does not claim production-line, clinical, or regulatory validation.
+
+\end{abstract}
+
+\begin{IEEEkeywords}
+
+anomaly detection, automated visual inspection, pharmaceutical tablets, capsules, PaDiM, PatchCore, MVTec AD.
+
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Pharmaceutical tablets and capsules are manufactured at scale, and visible defects can arise from compression, coating, handling, filling, or packaging processes. Conventional visual inspection and automated machine-vision systems are used in practice, but the range of possible defects and the rarity of some abnormal examples create a difficult learning problem. One-class anomaly detection is attractive when normal samples are available in quantity but defect examples are incomplete or unavailable [8]--[13].
+
+MVTec AD is a widely used industrial benchmark with normal-only training images, anomalous test images, and pixel-level ground-truth masks [1], [2]. Its pill and capsule categories provide a bounded setting to study pharmaceutical-product appearance without collecting patient or production data. This benchmark setting must not be confused with validation on a real pharmaceutical line.
+
+The research question is: ``How do PaDiM and PatchCore compare in detecting and localizing previously unseen defects in pharmaceutical pills and capsules using unsupervised anomaly detection?''
+
+The planned contributions are: (1) an audited, category-specific MVTec AD pill/capsule evaluation; (2) a controlled comparison of PaDiM and PatchCore with an image-level Gaussian baseline; (3) joint reporting of detection, localization, operating-point metrics, uncertainty, and computational cost; and (4) predefined robustness tests with explicit limitations.
+
+\section{Related Work}
+
+Bergmann et al. introduced MVTec AD and later documented its construction and evaluation in an extended journal article [1], [2]. The benchmark enables evaluation of both image-level anomaly detection and pixel-accurate localization. PaDiM estimates a multivariate Gaussian distribution for local descriptors at each spatial position and uses Mahalanobis distance to generate anomaly maps [3]. PatchCore builds a representative memory bank of normal patch features and uses nearest-neighbour distances for detection and localization [4]. Both methods use pretrained features, but differ in how they represent the nominal feature distribution.
+
+Other influential methods include student--teacher feature regression [5], reconstruction/discrimination with synthetic anomalies in DRAEM [6], and feature adaptation with synthetic feature anomalies in SimpleNet [7]. Industrial anomaly-detection surveys summarize the broader methodological landscape and recurring deployment challenges [8], [9]. Pharmaceutical inspection studies have addressed imprinted-tablet appearance, continuous-production tablet sorting, and deep-learning defect classification [10]--[13]. Their datasets and tasks are distinct from this unsupervised MVTec comparison, and their results are not used as a numerical baseline here.
+
+\section{System and Methods}
+
+\subsection{Dataset}
+
+The dataset is the official original MVTec AD release. Only pill and capsule are included. For each category, training data are expected under train/good, test images under test/good and test/<defect\_type>, and masks under ground\_truth/<defect\_type>. The official landing page states that the benchmark contains more than 5,000 high-resolution images across 15 categories with pixel-precise annotations and is distributed under CC BY-NC-SA 4.0. Per-category counts, defect labels, mask matches, archive identifier, and SHA-256 will be generated by the audit script from the exact downloaded archive. They are intentionally not populated before that audit.
+
+\subsection{Shared preprocessing and backbone}
+
+Images are converted to RGB, resized to 224 $\times$ 224 using bilinear interpolation, converted to tensors, and normalized with ImageNet channel statistics. Masks are resized with nearest-neighbour interpolation. All methods use a frozen ImageNet-pretrained ResNet-18 backbone. Layer-2 features are concatenated with bilinearly resized layer-3 features to form a common spatial descriptor map. This compact choice is intended for limited-memory hardware and is disclosed as an adaptation of the original research implementations.
+
+\subsection{PaDiM}
+
+PaDiM uses a fixed random-seed selection of 100 channels from the shared patch descriptor. At every spatial location, the mean vector and regularized covariance matrix are estimated from model-fitting normal training images. At inference, the squared Mahalanobis distance of each patch to its location-specific Gaussian is computed and upsampled to input resolution. The image anomaly score is the maximum pixel score. Covariance regularization is fixed at 0.01, with numerical stabilization before Cholesky factorization.
+
+\subsection{PatchCore}
+
+PatchCore projects local descriptors to 128 dimensions using a fixed random projection. A candidate pool of at most 5,000 normal patch descriptors is retained, and a deterministic greedy k-centre procedure selects a 1,024-vector coreset memory bank. For each test patch, the distance to the nearest memory-bank descriptor is computed; the resulting map is upsampled to input resolution and its maximum is used as the image score. Candidate-pool cap, coreset size, projection dimension, and seed are fixed before test evaluation.
+
+\subsection{Baseline}
+
+A simple global Gaussian baseline uses global average-pooled backbone features and a regularized multivariate Gaussian fitted to normal training images. The image anomaly score is the Mahalanobis distance to this distribution. This baseline is image-level only; pixel-level localization metrics are not applicable and will be marked N/A.
+
+\subsection{Score construction and image aggregation}
+
+Let z\_p denote the selected feature vector at spatial location p. PaDiM scores a patch by the regularized squared Mahalanobis distance a\_p = (z\_p - $\mu$\_p)\textasciicircum{}T($\Sigma$\_p + $\lambda$I)$^{-}$$^1$(z\_p - $\mu$\_p), where $\mu$\_p and $\Sigma$\_p are estimated from normal training images and $\lambda$ is fixed before evaluation. For PatchCore, let W be the fixed feature projection and M the selected memory bank; the patch score is a\_p = min over m in M of ||W\textasciicircum{}T z\_p - m||$_2$. The patch grid is resized to the input image size to form an anomaly map. For both map-producing methods, the image-level score is the maximum map value. This maximum aggregation emphasizes the most anomalous region but can also make image scores sensitive to isolated high-scoring patches; this behaviour is reported rather than tuned away. The global Gaussian baseline instead scores one pooled image descriptor and has no spatial map.
+
+\subsection{Validation thresholds and decision rule}
+
+The operating points are selected separately for each fitted model and random seed using only the normal-only validation subset. If s\_i denotes an image score on validation image i, the image threshold is $\tau$\_img = Q\_0.99(\{s\_i\}); the pixel threshold is $\tau$\_pix = Q\_0.995(\{a\_ip\}) over validation pixels. A test image is flagged when its image score is at least $\tau$\_img, and a pixel is marked anomalous when its map value is at least $\tau$\_pix. These quantiles are fixed protocol choices intended to target low validation false-positive rates. They are not optimized using defect labels and are not intended as industrial acceptance limits. Since the validation set contains normal images only, it supports an estimate of the normal score tail but cannot directly optimize recall or F1 on unseen defects.
+
+\subsection{Data integrity and inclusion checks}
+
+Before model fitting, the audit script inventories training images, test images by defect folder, available ground-truth masks, unmatched image-mask pairs, and sampled image dimensions. Every anomalous test image must have a matching mask; a missing mask is treated as a blocking data-integrity error for pixel-level evaluation rather than silently converted to a normal mask. The official train/good folder is the only source of model-fitting and validation examples. The official test folders are used only after all model and threshold choices are locked. The downloaded archive name and SHA-256 hash are retained in the audit metadata to distinguish dataset copies and support reproducibility.
+
+\section{Experimental Setup}
+
+The official train/good images are divided into 80\% model fitting and 20\% normal-only validation data, using predefined seeds 42, 52, and 62. The official test split remains untouched for final evaluation. Thresholds are chosen without test labels: the image threshold is the 99th percentile of validation image scores, and the pixel threshold is the 99.5th percentile of validation pixel scores. The test labels are used only to compute final metrics. The same categories, image resolution, backbone, and preprocessing are used for PaDiM and PatchCore.
+
+Metrics include image AUROC, pixel AUROC, AUPRO integrated up to a 30\% false-positive rate, precision, recall, F1, inference milliseconds per image, and process resident-set memory. Image-level and pixel-level metrics are computed separately. Confidence intervals use bootstrap resampling of images; pixel-level uncertainty is estimated with an image-cluster bootstrap rather than assuming independent pixels. Paired bootstrap comparisons use the same test image order for PaDiM and PatchCore. Category-specific metrics are reported with an equal-weight macro-average across pill and capsule.
+
+Robustness conditions are fixed in advance: brightness factors 0.8 and 1.2; contrast factors 0.8 and 1.2; and Gaussian noise with $\sigma$ = 5, 10, and 20 in 8-bit intensity units. These transformations are applied at test time to quantify degradation relative to clean test images, not to select models or thresholds. The actual software and hardware versions will be written into run metadata.
+
+\subsection{Fairness, leakage prevention, and run control}
+
+The comparison is paired by category, image, feature extractor, input resolution, and evaluation order. The backbone remains frozen; neither method receives abnormal training examples. The random split is performed only inside train/good, and the validation subset therefore contains no defect labels or defect images. The official test directory is not loaded during parameter selection. All architecture choices, dimensionalities, coreset limits, thresholds, perturbation levels, and seeds are declared in the configuration before test evaluation. A run manifest records the command line, configuration, software versions, device, seed, dataset audit identifier, and output-file paths. If a run is interrupted, it is restarted from the same declared configuration rather than silently changing settings midway.
+
+\subsection{Statistical estimands and uncertainty}
+
+The principal estimands are the per-category image AUROC and pixel AUROC, with PaDiM-versus-PatchCore paired differences computed on the same ordered test images. For a category, an image-level bootstrap resamples test images with replacement and recomputes the metric; pixel-level uncertainty resamples images as clusters and retains all pixels belonging to each sampled image. This avoids treating millions of correlated pixels as independent observations. Two-sided 95\% percentile intervals use 500 image-level bootstrap replicates and 200 pixel-cluster bootstrap replicates in the current resource-aware implementation; paired image-level comparisons use 1,000 replicates. These replicate counts are recorded in the source code and should be increased in a higher-compute follow-up if needed. The comparison reports the bootstrap interval of the paired difference and the fraction of replicates in which the difference is above zero; it is interpreted as an uncertainty summary, not as a substitute for a prespecified statistical model. Results are summarized across seeds and the arithmetic category macro-average gives pill and capsule equal weight. Any missing or undefined metric is marked and its denominator is documented, rather than silently omitted.
+
+\subsection{Operational definitions}
+
+Image AUROC treats each test image as one observation and uses the maximum anomaly-map score for methods that generate maps. Pixel AUROC compares the continuous anomaly score at each valid pixel with the binary ground-truth mask. AUPRO summarizes the overlap between predicted anomalous regions and ground-truth connected components while integrating over a restricted false-positive-rate range; the chosen maximum false-positive rate is 0.30. Precision, recall, and F1 depend on the normal-only thresholds and will therefore be interpreted as one declared operating point rather than as universally optimal cut-offs. Inference time is measured after a stated warm-up, divided by the number of processed images, and recorded separately from model fitting. Process RSS is sampled during the run and reported as an observed process-level memory statistic; it is not equivalent to accelerator memory unless that measurement is collected separately. The report will state the number of images and pixels used by every metric.
+
+\subsection{Sensitivity reporting}
+
+For each perturbation, performance change is reported as the perturbed metric minus the clean metric and as a relative percentage where the clean denominator is non-zero. Each factor is evaluated independently so that brightness, contrast, and noise effects can be distinguished. The same image order and ground-truth masks are retained across conditions. The thresholds and learned model parameters are frozen from the clean training/validation process; they are not recalibrated separately for each perturbed condition. This intentionally measures sensitivity of the fixed inspection configuration. The experiment is not designed to simulate every production disturbance, including motion blur, camera misalignment, lens contamination, product rotation, or speed-dependent image degradation; those remain future validation tasks.
+
+\section{Results}
+
+RESULTS PENDING: the dataset archive has not been included in the working files and no model run has been executed against the official pill/capsule test split. No benchmark scores, latency values, memory values, confidence intervals, or significance claims are therefore reported in this draft.
+
+\begin{table}[t]\caption{MAIN DETECTION AND LOCALIZATION METRICS (ALL VALUES PENDING ACTUAL RUNS)}\centering
+
+\begin{tabular}{lcc}\toprule Category / method & Image AUROC (95\% CI) & Pixel AUROC (95\% CI)\\\midrule
+
+Pill / PaDiM & [pending] & [pending]\\
+
+Pill / PatchCore & [pending] & [pending]\\
+
+Pill / Global Gaussian & [pending] & N/A\\
+
+Capsule / PaDiM & [pending] & [pending]\\
+
+Capsule / PatchCore & [pending] & [pending]\\
+
+Capsule / Global Gaussian & [pending] & N/A\\
+
+Macro / PaDiM & [pending] & [pending]\\
+
+Macro / PatchCore & [pending] & [pending]\\
+
+Macro / Global Gaussian & [pending] & N/A\\
+
+\bottomrule\end{tabular}\end{table}
+
+\begin{table}[t]\caption{THRESHOLD METRICS AND COMPUTATIONAL COST (ALL VALUES PENDING ACTUAL RUNS)}\centering
+
+\begin{tabular}{lccc}\toprule Category / method & F1 image / pixel & ms / image & RSS MB\\\midrule
+
+Pill / PaDiM & [pending] / [pending] & [pending] & [pending]\\
+
+Pill / PatchCore & [pending] / [pending] & [pending] & [pending]\\
+
+Pill / Global Gaussian & [pending] / N/A & [pending] & [pending]\\
+
+Capsule / PaDiM & [pending] / [pending] & [pending] & [pending]\\
+
+Capsule / PatchCore & [pending] / [pending] & [pending] & [pending]\\
+
+Capsule / Global Gaussian & [pending] / N/A & [pending] & [pending]\\
+
+Macro / PaDiM & [pending] / [pending] & [pending] & [pending]\\
+
+Macro / PatchCore & [pending] / [pending] & [pending] & [pending]\\
+
+Macro / Global Gaussian & [pending] / N/A & [pending] & [pending]\\
+
+\bottomrule\end{tabular}\end{table}
+
+The robustness workbook records clean-versus-perturbed image and pixel AUROC for each category, method, perturbation, and severity. Paired-bootstrap intervals and significance summaries will be populated only after the ordered per-image score files have been generated; placeholders are not experimental findings.
+
+\section{Discussion}
+
+The discussion cannot rank the methods until the experiments are complete. Interpretation will address whether detection and localization rankings agree, whether category differences are substantial, how the global baseline compares with the patch-level methods, and whether gains justify added inference or memory cost. False acceptance and false rejection will be considered at the declared validation-derived operating points. Failure examples will be inspected qualitatively and linked to the relevant defect masks without changing thresholds after test inspection.
+
+The industrial discussion will distinguish benchmark quality-control relevance from formal validation. ISO 13485:2016 and ISO 14971:2019 are medical-device standards and will not be represented as directly applying to pharmaceutical products [14], [15]. Pharmaceutical GMP context will be discussed with reference to 21 CFR Part 211 provisions on quality-unit responsibility, automated equipment, product inspection, batch records, and record review [16]. A deployed inspection system would require additional documented validation, traceability, audit controls, human oversight, and jurisdiction-specific review; none is demonstrated by this benchmark.
+
+\subsection{From benchmark scores to inspection decisions}
+
+A high AUROC does not by itself specify whether a model is suitable for a product-release decision. The cost of false acceptance can be materially different from the cost of false rejection, and the acceptable trade-off must be set by the quality unit using the product risk assessment and applicable requirements. The validation-derived thresholds in this study provide reproducible operating points for comparison only. They are not release limits, validated control limits, or evidence that a specific defect type will always be detected. The per-image precision and recall values should be interpreted alongside the number and type of abnormal test images, the mask quality, and the observed failure cases.
+
+\subsection{Practical constraints and traceability}
+
+A real inspection cell would also need controlled illumination, camera and lens qualification, focus and exposure monitoring, mechanical presentation of the product, rejection-mechanism verification, and synchronization with line records. Changes in coating, colour, imprint, capsule shell, supplier, camera, or lighting may shift the nominal image distribution and require a documented change-control process. For traceability, the retained record should link the inspected image and disposition to product and batch identifiers, equipment and camera identifiers, model version, preprocessing version, threshold, timestamp, operator review, and any override. Auditability should include access control, configuration history, software verification, retention, and investigation of discordant or uncertain cases. These controls are discussed as requirements to investigate in a future system-validation project; they are not implemented by the present benchmark code.
+
+\subsection{Failure analysis and external validity}
+
+The methods make different modelling assumptions that may produce different error patterns. PaDiM fits location-conditioned feature distributions, so it can be sensitive to normal positional variation and feature covariance estimates. PatchCore compares local descriptors with stored normal exemplars, so its output depends on memory-bank coverage, descriptor projection, and nearest-neighbour computation. Small, low-contrast defects may be diluted by resizing or feature-map downsampling; unusual but acceptable appearances may be marked anomalous. A qualitative error review should therefore stratify examples by category and defect type, distinguish missed defects from over-segmentation, and avoid selecting post-hoc thresholds to improve the displayed examples. The MVTec categories are controlled benchmark objects and do not represent the full variability of commercial pharmaceutical manufacturing. A prospective follow-up would require independent lots, validated image acquisition, agreed defect taxonomies, adequate sample sizes for rare defects, and a documented human adjudication procedure.
+
+\subsection{Reproducibility and transparency}
+
+Every reported table and plot is intended to be generated from the saved run metrics and per-image score files. The public repository contains code and acquisition instructions, not the benchmark images or masks. The exact dataset archive identifier and checksum, dependency versions, hardware, random seeds, and configuration file should accompany the results. Any departure from the declared protocol, failed run, omitted image, or change in library version must be recorded. The compact implementation is suitable for an educational, reproducible comparison under constrained compute, but its reduced feature dimensionality, fixed projection, capped candidate pool, and coreset selection are material adaptations. For this reason, the study should not claim to reproduce the headline numbers from the original PaDiM or PatchCore publications.
+
+\section{Conclusion and Limitations}
+
+This draft defines a reproducible benchmark protocol for comparing PaDiM and PatchCore on the MVTec AD pill and capsule categories. The research question remains unanswered until the dataset audit and experiments are complete. The study is limited by benchmark data, a compact adapted implementation, two selected product categories, fixed image-level preprocessing, and the absence of real production-line conditions. It does not establish clinical validation, pharmaceutical batch-release suitability, regulatory compliance, or production deployment performance.
+
+\section*{Author Contributions}
+
+Contributor A: literature review, standards review, statistical interpretation, and academic writing. Contributor B: dataset preparation, implementation, model execution, evaluation, statistical result generation, figures, and repository organization. Author names and affiliations are placeholders. Contributions of other registered team members will not be claimed unless actually performed; the team must resolve the course requirement that every registered member own a part and present.
+
+\section*{AI Usage Statement}
+
+AI assistance was used to support research planning, code drafting/debugging, and English-language organization. The authors are responsible for verifying every source, executing and validating the code, generating all reported results, and understanding and defending the full paper.
+
+\begin{thebibliography}{16}
+
+\bibitem{ref1} P. Bergmann, M. Fauser, D. Sattlegger, and C. Steger, 'MVTec AD---A Comprehensive Real-World Dataset for Unsupervised Anomaly Detection,' in Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR), 2019, doi: 10.1109/CVPR.2019.00982.
+
+\bibitem{ref2} P. Bergmann, K. Batzner, M. Fauser, D. Sattlegger, and C. Steger, 'The MVTec Anomaly Detection Dataset: A Comprehensive Real-World Dataset for Unsupervised Anomaly Detection,' International Journal of Computer Vision, vol. 129, pp. 1038--1059, 2021, doi: 10.1007/s11263-020-01400-4.
+
+\bibitem{ref3} T. Defard, A. Setkov, A. Loesch, and R. Audigier, 'PaDiM: A Patch Distribution Modeling Framework for Anomaly Detection and Localization,' in Proc. ICPR Workshops, Lecture Notes in Computer Science, vol. 12664, pp. 475--489, 2021, doi: 10.1007/978-3-030-68799-1\_35.
+
+\bibitem{ref4} K. Roth, L. Pemula, J. Zepeda, B. Scholkopf, T. Brox, and P. Gehler, 'Towards Total Recall in Industrial Anomaly Detection,' in Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR), 2022. Official paper: https://openaccess.thecvf.com/content/CVPR2022/html/Roth\_Towards\_Total\_Recall\_in\_Industrial\_Anomaly\_Detection\_CVPR\_2022\_paper.html.
+
+\bibitem{ref5} P. Bergmann, M. Fauser, D. Sattlegger, and C. Steger, 'Uninformed Students: Student--Teacher Anomaly Detection with Discriminative Latent Embeddings,' in Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR), 2020, doi: 10.1109/CVPR42600.2020.00424.
+
+\bibitem{ref6} V. Zavrtanik, M. Kristan, and D. Skocaj, 'DRAEM---A Discriminatively Trained Reconstruction Embedding for Surface Anomaly Detection,' in Proc. IEEE/CVF Int. Conf. Computer Vision (ICCV), 2021, doi: 10.1109/ICCV48922.2021.00822.
+
+\bibitem{ref7} Z. Liu, Y. Zhou, Y. Xu, and Z. Wang, 'SimpleNet: A Simple Network for Image Anomaly Detection and Localization,' in Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR), pp. 20402--20411, 2023, doi: 10.1109/CVPR52729.2023.01954.
+
+\bibitem{ref8} X. Tao, X. Gong, X. Zhang, S. Yan, and C. Adak, 'Deep Learning for Unsupervised Anomaly Localization in Industrial Images: A Survey,' IEEE Transactions on Instrumentation and Measurement, vol. 71, 2022, doi: 10.1109/TIM.2022.3196436.
+
+\bibitem{ref9} J. Liu, G. Xie, J. Wang, S. Li, C. Wang, F. Zheng, and Y. Jin, 'Deep Industrial Image Anomaly Detection: A Survey,' Machine Intelligence Research, vol. 21, pp. 104--135, 2024, doi: 10.1007/s11633-023-1459-z.
+
+\bibitem{ref10} M. Bukovec, Z. Spiclin, F. Pernus, and B. Likar, 'Automated visual inspection of imprinted pharmaceutical tablets,' Measurement Science and Technology, vol. 18, no. 9, pp. 2921--2929, 2007, doi: 10.1088/0957-0233/18/9/023.
+
+\bibitem{ref11} S. Barimani, R. Sibanc, D. Tomazevic, R. Meier, and P. Kleinebudde, '100\% visual inspection of tablets produced with continuous direct compression and coating,' International Journal of Pharmaceutics, vol. 614, 121465, 2022, doi: 10.1016/j.ijpharm.2022.121465.
+
+\bibitem{ref12} K. A. Pathak, P. Kafle, and A. Vikram, 'Deep learning-based defect detection in film-coated tablets using a convolutional neural network,' International Journal of Pharmaceutics, vol. 671, 125220, 2025, doi: 10.1016/j.ijpharm.2025.125220.
+
+\bibitem{ref13} T. Mahmood, S. U. Rehman, A. Niamat, S. J. Lee, and K. R. Park, 'Artificial Intelligence-Based Quality Control of Pharmaceutical Tablets: A Visual Dataset and Benchmark for Automated Defect Detection,' Pharmaceutics, vol. 18, no. 10, 1287, 2026, doi: 10.3390/pharmaceutics18101287.
+
+\bibitem{ref14} ISO 13485:2016, Medical devices---Quality management systems---Requirements for regulatory purposes. International Organization for Standardization. Official status: https://www.iso.org/standard/13485.
+
+\bibitem{ref15} ISO 14971:2019, Medical devices---Application of risk management to medical devices. International Organization for Standardization. Official status: https://www.iso.org/standard/14971.
+
+\bibitem{ref16} U.S. Food and Drug Administration, 21 CFR Part 211---Current Good Manufacturing Practice for Finished Pharmaceuticals, including \S{}\S{}211.22, 211.68, 211.134, 211.188, and 211.192. eCFR: https://www.ecfr.gov/current/title-21/chapter-I/subchapter-C/part-211.
+
+\end{thebibliography}
+
+\balance
+
+\end{document}
